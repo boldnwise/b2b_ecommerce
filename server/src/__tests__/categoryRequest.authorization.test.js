@@ -139,8 +139,12 @@ describe('SEC-01 — category-request route authorization', () => {
     expect(res.body.error.code).toBe('UNAUTHORIZED')
   })
 
-  test('SELLER can create a category request', async () => {
+  test('SELLER with an active seller subscription can create a category request', async () => {
     mockUserLookup([SELLER])
+    mockSellerSubscription({
+      plan: 'SELLER_MONTHLY',
+      expiresAt: new Date(Date.now() + 28 * 24 * 60 * 60 * 1000),
+    })
     prisma.categoryRequest.findFirst.mockResolvedValue(null)
     prisma.categoryRequest.create.mockResolvedValue({
       id: 'req-1',
@@ -157,12 +161,40 @@ describe('SEC-01 — category-request route authorization', () => {
 
     expect(res.status).toBe(201)
     expect(res.body.success).toBe(true)
-    expect(prisma.subscription.findFirst).not.toHaveBeenCalled()
+    expect(prisma.subscription.findFirst).toHaveBeenCalled()
     expect(prisma.categoryRequest.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ sellerId: SELLER.id }),
       }),
     )
+  })
+
+  test('SELLER with an expired seller subscription cannot create a category request', async () => {
+    mockUserLookup([SELLER])
+    mockSellerSubscription({
+      plan: 'SELLER_MONTHLY',
+      expiresAt: new Date(Date.now() - 60 * 1000),
+    })
+
+    const res = await agent
+      .post('/api/category-requests')
+      .set(cookieFor(sellerToken))
+      .send({ categoryName: 'Expired Seller' })
+
+    expect(res.status).toBe(403)
+    expect(res.body.error.code).toBe('SUBSCRIPTION_REQUIRED')
+    expect(prisma.categoryRequest.create).not.toHaveBeenCalled()
+  })
+
+  test('SELLER with no seller subscription cannot list category requests', async () => {
+    mockUserLookup([SELLER])
+    prisma.subscription.findFirst.mockResolvedValue(null)
+
+    const res = await agent.get('/api/category-requests').set(cookieFor(sellerToken))
+
+    expect(res.status).toBe(403)
+    expect(res.body.error.code).toBe('SUBSCRIPTION_REQUIRED')
+    expect(prisma.categoryRequest.findMany).not.toHaveBeenCalled()
   })
 
   test('ADMIN can create a category request (sellerId = admin user id)', async () => {
@@ -189,8 +221,12 @@ describe('SEC-01 — category-request route authorization', () => {
     )
   })
 
-  test('SELLER can list own category requests', async () => {
+  test('SELLER with an active seller subscription can list own category requests', async () => {
     mockUserLookup([SELLER])
+    mockSellerSubscription({
+      plan: 'SELLER_MONTHLY',
+      expiresAt: new Date(Date.now() + 28 * 24 * 60 * 60 * 1000),
+    })
     prisma.categoryRequest.findMany.mockResolvedValue([])
 
     const res = await agent.get('/api/category-requests').set(cookieFor(sellerToken))

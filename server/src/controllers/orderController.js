@@ -381,7 +381,9 @@ const updateStatus = asyncHandler(async (req, res) => {
   })
   if (!current) throw new AppError('Order not found', 404, 'NOT_FOUND')
 
-  if (req.user.role === 'SELLER' && current.sellerId !== req.user.id) {
+  // SSO sellers keep role BUYER. Ownership is the seller id, not the role name.
+  // An expired role-SELLER account can still fulfill its own existing orders.
+  if (req.user.role !== 'ADMIN' && current.sellerId !== req.user.id) {
     throw new AppError('Forbidden', 403, 'FORBIDDEN')
   }
 

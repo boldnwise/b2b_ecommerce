@@ -179,17 +179,39 @@ describe('POST /api/sso/issue-ticket', () => {
   test('issues a ticket for an existing linked active user without creating another account', async () => {
     prisma.user.findUnique.mockImplementation(async ({ where }) => {
       if (where.authifyUserId === '1042') {
+        return { id: USER_ID, email: 'User@Example.com', role: 'SELLER', isActive: true, authifyUserId: '1042' }
+      }
+      return null
+    })
+
+    const res = await postTicket(payload({ email: 'user@example.com' }))
+
+    expect(res.status).toBe(201)
+    expect(prisma.user.create).not.toHaveBeenCalled()
+    expect(prisma.user.update).not.toHaveBeenCalled()
+    expect(prisma.ssoTicket.create.mock.calls[0][0].data.userId).toBe(USER_ID)
+    expect(prisma.subscription.create).not.toHaveBeenCalled()
+  })
+
+  test('rejects a linked Authify user when the email does not match and does not mint a ticket', async () => {
+    prisma.user.findUnique.mockImplementation(async ({ where }) => {
+      if (where.authifyUserId === '1042') {
         return { id: USER_ID, email: 'linked@example.com', role: 'SELLER', isActive: true, authifyUserId: '1042' }
       }
+      if (where.email) return null
       return null
     })
 
     const res = await postTicket(payload({ email: 'different@example.com' }))
 
-    expect(res.status).toBe(201)
+    expect(res.status).toBe(409)
+    expect(res.body.error.code).toBe('SSO_EMAIL_MISMATCH')
     expect(prisma.user.create).not.toHaveBeenCalled()
-    expect(prisma.ssoTicket.create.mock.calls[0][0].data.userId).toBe(USER_ID)
-    expect(prisma.subscription.create).not.toHaveBeenCalled()
+    expect(prisma.user.update).not.toHaveBeenCalled()
+    expect(prisma.ssoTicket.create).not.toHaveBeenCalled()
+    expect(prisma.user.findUnique).not.toHaveBeenCalledWith(
+      expect.objectContaining({ where: { email: 'different@example.com' } }),
+    )
   })
 
   test('rejects an inactive linked user', async () => {

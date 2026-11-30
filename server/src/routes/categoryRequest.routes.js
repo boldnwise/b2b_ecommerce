@@ -1,15 +1,15 @@
 const { Router } = require('express')
 const ctrl = require('../controllers/categoryRequestController.js')
 const { authenticate } = require('../middleware/authenticate.js')
-const { authorizeWorkspace } = require('../middleware/requireSubscription.js')
+const { authorizeWorkspace, requireSubscription } = require('../middleware/requireSubscription.js')
 const { validate } = require('../middleware/validate.js')
 const { uuidIdParam } = require('../validators/common.validator.js')
 const { createCategoryRequestBody } = require('../validators/categoryRequest.validator.js')
 
 const router = Router()
 
-// Seller workspace: role SELLER, ADMIN, or an active seller subscription.
-router.use(authenticate, authorizeWorkspace('SELLER'))
+// Seller workspace plus an active seller subscription. ADMIN bypasses the subscription check.
+router.use(authenticate, authorizeWorkspace('SELLER'), requireSubscription('SELLER'))
 
 router.get('/',               ctrl.listMyRequests)
 router.get('/approved',       ctrl.listApproved)

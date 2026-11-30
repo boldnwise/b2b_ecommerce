@@ -15,6 +15,21 @@ const {
 
 const router = Router()
 
+/**
+ * A lapsed seller may only unpublish their own listing.
+ * Any other field, including reactivation together with isActive:false, needs a seller plan.
+ */
+function isUnpublishOnlyUpdate(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false
+  const keys = Object.keys(body)
+  return keys.length === 1 && keys[0] === 'isActive' && body.isActive === false
+}
+
+function requireSellerSubscriptionUnlessUnpublish(req, res, next) {
+  if (isUnpublishOnlyUpdate(req.body)) return next()
+  return requireSubscription('SELLER')(req, res, next)
+}
+
 // Public browsing — no subscription required to view the catalogue
 router.get(
   '/',
@@ -41,12 +56,12 @@ router.post(
   productController.create,
 )
 
-// Updating and deleting only require ownership — not an active subscription
-// so sellers can still manage existing listings if their plan has lapsed.
+// Unpublish stays available after expiry. Commercial edits require an active seller plan.
 router.patch(
   '/:id',
   authenticate,
   authorizeWorkspace('SELLER'),
+  requireSellerSubscriptionUnlessUnpublish,
   validate(productIdParam, 'params'),
   validate(updateProductBody),
   productController.update,
@@ -67,6 +82,7 @@ router.post(
   '/:id/stock',
   authenticate,
   authorizeWorkspace('SELLER'),
+  requireSubscription('SELLER'),
   validate(productIdParam, 'params'),
   validate(stockAdjustBody),
   productController.stockAdjust,
