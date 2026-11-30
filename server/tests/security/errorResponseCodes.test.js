@@ -47,6 +47,7 @@ describe('ERR-004 — error responses include stable error.code', () => {
 
   test('PATCH /api/category-requests/:id/read returns 404 NOT_FOUND when missing', async () => {
     prisma.user.findUnique.mockResolvedValue({ id: IDS.SELLER, role: 'SELLER', isActive: true })
+    prisma.subscription.findFirst.mockResolvedValue({ id: 'sub-seller-active' })
     prisma.categoryRequest.findFirst.mockResolvedValue(null)
 
     const res = await agent
@@ -60,6 +61,7 @@ describe('ERR-004 — error responses include stable error.code', () => {
 
   test('POST /api/category-requests returns 409 CONFLICT for duplicate pending request', async () => {
     prisma.user.findUnique.mockResolvedValue({ id: IDS.SELLER, role: 'SELLER', isActive: true })
+    prisma.subscription.findFirst.mockResolvedValue({ id: 'sub-seller-active' })
     prisma.categoryRequest.findFirst.mockResolvedValue({ id: 'existing', status: 'PENDING' })
 
     const res = await agent

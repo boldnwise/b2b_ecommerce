@@ -70,7 +70,12 @@ describe('SSO ticket cleanup', () => {
 
   test('issuing a ticket purges old rows first and still succeeds when cleanup fails', async () => {
     prisma.ssoTicket.deleteMany.mockRejectedValue(new Error('cleanup unavailable'))
-    prisma.user.findUnique.mockResolvedValue({ id: USER_ID, role: 'BUYER', isActive: true })
+    prisma.user.findUnique.mockResolvedValue({
+      id: USER_ID,
+      email: 'buyer@test.com',
+      role: 'BUYER',
+      isActive: true,
+    })
     prisma.ssoTicket.create.mockImplementation(async ({ data }) => data)
 
     const result = await issueSsoTicket({ authifyUserId: '900000000001', email: 'buyer@test.com' })

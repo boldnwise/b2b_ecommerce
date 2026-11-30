@@ -40,10 +40,26 @@ function assertSsoEligible(user) {
   }
 }
 
+function normalizeSsoEmail(email) {
+  return String(email || '').trim().toLowerCase()
+}
+
+/** The Authify id selects the account. A different email must not mint a ticket or change the stored address. */
+function assertLinkedEmailMatches(user, email) {
+  if (normalizeSsoEmail(user.email) !== normalizeSsoEmail(email)) {
+    throw new AppError(
+      'The Authify email does not match the linked B2B account',
+      409,
+      'SSO_EMAIL_MISMATCH',
+    )
+  }
+}
+
 async function resolveSsoUser(tx, { authifyUserId, email }) {
   const linked = await tx.user.findUnique({ where: { authifyUserId } })
   if (linked) {
     assertSsoEligible(linked)
+    assertLinkedEmailMatches(linked, email)
     return linked
   }
 
@@ -87,12 +103,13 @@ async function storeTicket(tx, userId) {
  * Another request won the authifyUserId unique insert.
  * Re-read that user and issue a ticket without creating a second account.
  */
-async function recoverAuthifyCreateRace(authifyUserId) {
+async function recoverAuthifyCreateRace(authifyUserId, email) {
   const user = await prisma.user.findUnique({ where: { authifyUserId } })
   if (!user) {
     throw new AppError('SSO user could not be resolved', 409, 'SSO_USER_CONFLICT')
   }
   assertSsoEligible(user)
+  assertLinkedEmailMatches(user, email)
   return prisma.$transaction(async (tx) => storeTicket(tx, user.id))
 }
 
@@ -131,7 +148,7 @@ async function issueSsoTicket({ authifyUserId, email }) {
       )
     }
     if (fields.some((field) => field.includes('authify'))) {
-      return recoverAuthifyCreateRace(authifyUserId)
+      return recoverAuthifyCreateRace(authifyUserId, email)
     }
     throw error
   }

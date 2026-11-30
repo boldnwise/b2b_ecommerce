@@ -272,6 +272,51 @@ describe('PATCH /api/orders/:id/status', () => {
     expect(res.status).toBe(403)
   })
 
+  test('200 – SELLER with no active plan can still confirm their own order', async () => {
+    const confirmedOrder = makeOrder({ status: 'CONFIRMED', sellerId: SELLER.id })
+
+    prisma.user.findUnique.mockResolvedValue(SELLER)
+    prisma.subscription.findFirst.mockResolvedValue(null)
+    prisma.order.findUnique
+      .mockResolvedValueOnce({ id: ORDER.id, status: 'PENDING', sellerId: SELLER.id })
+      .mockResolvedValueOnce(confirmedOrder)
+    prisma.order.updateMany.mockResolvedValue({ count: 1 })
+    prisma.orderHistory.create.mockResolvedValue({})
+    prisma.orderItem.findMany.mockResolvedValue([])
+    prisma.product.findMany.mockResolvedValue([])
+
+    const res = await agent
+      .patch(`/api/orders/${ORDER.id}/status`)
+      .set(cookieFor(sellerToken))
+      .send({ status: 'CONFIRMED' })
+
+    expect(res.status).toBe(200)
+    expect(prisma.subscription.findFirst).not.toHaveBeenCalled()
+    expect(prisma.order.updateMany).toHaveBeenCalled()
+  })
+
+  test('403 – BUYER with an active seller plan cannot update another seller\'s order', async () => {
+    const sellerBuyer = makeUser({ email: 'seller-buyer@test.com' })
+    const sellerBuyerToken = makeToken({
+      id: sellerBuyer.id,
+      email: sellerBuyer.email,
+      role: 'BUYER',
+    })
+
+    prisma.user.findUnique.mockResolvedValue(sellerBuyer)
+    prisma.subscription.findFirst.mockResolvedValue({ id: 'sub-seller-active' })
+    prisma.order.findUnique.mockResolvedValue(PENDING_ORDER)
+
+    const res = await agent
+      .patch(`/api/orders/${ORDER.id}/status`)
+      .set(cookieFor(sellerBuyerToken))
+      .send({ status: 'CONFIRMED' })
+
+    expect(res.status).toBe(403)
+    expect(res.body.error.code).toBe('FORBIDDEN')
+    expect(prisma.order.updateMany).not.toHaveBeenCalled()
+  })
+
   test('403 – SELLER cannot update another seller\'s order', async () => {
     const otherSeller = makeSeller({ id: IDS.OTHER_SELLER, email: 'other-seller@test.com' })
     const otherToken  = makeToken({ id: otherSeller.id, email: otherSeller.email, role: 'SELLER' })

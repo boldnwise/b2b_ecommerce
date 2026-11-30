@@ -11,6 +11,7 @@ const buyerToken = makeToken({ id: IDS.BUYER, role: 'BUYER' })
 
 function mockSellerAuth() {
   prisma.user.findUnique.mockResolvedValue({ id: IDS.SELLER, role: 'SELLER', isActive: true })
+  prisma.subscription.findFirst.mockResolvedValue({ id: 'sub-seller-active' })
 }
 
 function mockCreateSuccess(overrides = {}) {
@@ -152,6 +153,7 @@ describe('POST /api/category-requests (VAL-006)', () => {
 
   test('403 for buyer', async () => {
     prisma.user.findUnique.mockResolvedValue({ id: IDS.BUYER, role: 'BUYER', isActive: true })
+    prisma.subscription.findFirst.mockResolvedValue(null)
 
     const res = await agent
       .post('/api/category-requests')
